@@ -3,6 +3,7 @@ import java.util.Properties
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    id("com.google.devtools.ksp") version "2.3.14"
     kotlin("plugin.serialization") version "2.2.10"
 }
 
@@ -50,6 +51,12 @@ android {
         compose = true
         buildConfig = true
     }
+
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+        }
+    }
 }
 
 dependencies {
@@ -68,6 +75,9 @@ dependencies {
     implementation(libs.retrofit.converter.kotlinx.serialization)
     implementation(libs.okhttp)
     implementation(libs.okhttp.logging.interceptor)
+    implementation(libs.androidx.room.runtime)
+    implementation(libs.androidx.room.ktx)
+    ksp(libs.androidx.room.compiler)
     testImplementation(libs.junit)
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
     androidTestImplementation(platform(libs.androidx.compose.bom))
@@ -81,6 +91,12 @@ dependencies {
 tasks.register("runQuizTests") {
     group = "verification"
     description = "Uruchamia wszystkie testy jednostkowe modułu quizów."
+    dependsOn("testDebugUnitTest")
+}
+
+tasks.register("runCourseTests") {
+    group = "verification"
+    description = "Uruchamia wszystkie testy jednostkowe modułu kursów i synchronizacji offline."
     dependsOn("testDebugUnitTest")
 }
 

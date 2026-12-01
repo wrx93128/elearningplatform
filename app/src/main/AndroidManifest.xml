@@ -38,6 +38,12 @@
             android:label="Rozwiązywanie Quizu"
             android:theme="@style/Theme.Elearningplatform"
             android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".course.ui.CourseDetailActivity"
+            android:exported="false"
+            android:label="Szczegóły Kursu"
+            android:theme="@style/Theme.Elearningplatform"
+            android:windowSoftInputMode="adjustResize" />
     </application>
 
 </manifest>

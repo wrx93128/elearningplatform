@@ -1,5 +1,6 @@
 package com.example.e_learning_platform
 
+import android.app.Application
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -22,8 +23,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
@@ -35,6 +38,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -43,18 +48,23 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.e_learning_platform.auth.ui.AuthContainerScreen
 import com.example.e_learning_platform.auth.viewmodel.AuthSessionState
 import com.example.e_learning_platform.auth.viewmodel.AuthViewModel
+import com.example.e_learning_platform.course.ui.CourseDetailActivity
+import com.example.e_learning_platform.course.ui.CourseListScreen
+import com.example.e_learning_platform.course.viewmodel.CourseListViewModel
 import com.example.e_learning_platform.quiz.api.QuizApiService
 import com.example.e_learning_platform.quiz.model.QuizSummary
 import com.example.e_learning_platform.quiz.ui.CreateQuizActivity
@@ -65,6 +75,7 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
 
     private val authViewModel: AuthViewModel by viewModels()
+    private val courseListViewModel: CourseListViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -91,12 +102,16 @@ class MainActivity : ComponentActivity() {
                     is AuthSessionState.Authenticated -> {
                         MainScreen(
                             sessionState = sessionState,
+                            courseListViewModel = courseListViewModel,
                             onLogout = authViewModel::logout,
                             onNavigateToCreateQuiz = {
                                 startActivity(Intent(this, CreateQuizActivity::class.java))
                             },
                             onNavigateToTakeQuiz = { quizId ->
                                 startActivity(QuizTakingActivity.createIntent(this, quizId))
+                            },
+                            onNavigateToCourse = { courseId, preferOffline ->
+                                startActivity(CourseDetailActivity.createIntent(this, courseId, preferOffline))
                             }
                         )
                     }
@@ -110,11 +125,14 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun MainScreen(
     sessionState: AuthSessionState.Authenticated,
+    courseListViewModel: CourseListViewModel,
     onLogout: () -> Unit,
     onNavigateToCreateQuiz: () -> Unit,
     onNavigateToTakeQuiz: (String) -> Unit,
+    onNavigateToCourse: (String, Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var selectedTab by remember { mutableIntStateOf(0) }
     var quizzes by remember { mutableStateOf<List<QuizSummary>>(emptyList()) }
     val coroutineScope = rememberCoroutineScope()
 
@@ -131,97 +149,130 @@ fun MainScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        topBar = {
-            CenterAlignedTopAppBar(
-                title = {
-                    Text(
-                        text = "E-Learning Platform",
-                        fontWeight = FontWeight.Bold
-                    )
-                },
-                actions = {
-                    IconButton(
-                        onClick = onLogout
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Logout,
-                            contentDescription = "Wyloguj się"
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant
+        bottomBar = {
+            NavigationBar {
+                NavigationBarItem(
+                    selected = selectedTab == 0,
+                    onClick = { selectedTab = 0 },
+                    icon = { Icon(Icons.Default.Quiz, contentDescription = null) },
+                    label = { Text("Quizy") }
                 )
-            )
+                NavigationBarItem(
+                    selected = selectedTab == 1,
+                    onClick = { selectedTab = 1 },
+                    icon = { Icon(Icons.Default.Book, contentDescription = null) },
+                    label = { Text("Kursy Offline") }
+                )
+            }
         }
     ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            item {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = "Witaj, ${sessionState.user.name}!",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center
-                    )
-
-                    AssistChip(
-                        onClick = {},
-                        label = { Text(sessionState.user.email) },
-                        leadingIcon = {
-                            Icon(
-                                Icons.Default.Person,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
+        if (selectedTab == 0) {
+            Scaffold(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+                topBar = {
+                    CenterAlignedTopAppBar(
+                        title = {
+                            Text(
+                                text = "E-Learning Platform",
+                                fontWeight = FontWeight.Bold
                             )
-                        }
-                    )
-
-                    Text(
-                        text = "Twórz i rozwiązuj interaktywne quizy z pytaniami jednokrotnego i wielokrotnego wyboru.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        textAlign = TextAlign.Center,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        actions = {
+                            IconButton(
+                                onClick = onLogout
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.Logout,
+                                    contentDescription = "Wyloguj się"
+                                )
+                            }
+                        },
+                        colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant
+                        )
                     )
                 }
-            }
-
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+            ) { quizPadding ->
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(quizPadding)
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    Text(
-                        text = "Dostępne quizy (${quizzes.size})",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
-                    )
+                    item {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "Witaj, ${sessionState.user.name}!",
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center
+                            )
 
-                    Button(
-                        onClick = onNavigateToCreateQuiz
-                    ) {
-                        Icon(Icons.Default.Add, contentDescription = null)
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Nowy quiz")
+                            AssistChip(
+                                onClick = {},
+                                label = { Text(sessionState.user.email) },
+                                leadingIcon = {
+                                    Icon(
+                                        Icons.Default.Person,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            )
+
+                            Text(
+                                text = "Przeglądaj materiały szkoleniowe offline oraz rozwiązuj interaktywne quizy wiedzy.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                textAlign = TextAlign.Center,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Dostępne quizy (${quizzes.size})",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold
+                            )
+
+                            Button(
+                                onClick = onNavigateToCreateQuiz
+                            ) {
+                                Icon(Icons.Default.Add, contentDescription = null)
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Nowy quiz")
+                            }
+                        }
+                    }
+
+                    items(quizzes, key = { it.id }) { quizSummary ->
+                        QuizCardItem(
+                            quiz = quizSummary,
+                            onSolveClick = { onNavigateToTakeQuiz(quizSummary.id) }
+                        )
                     }
                 }
             }
-
-            items(quizzes, key = { it.id }) { quizSummary ->
-                QuizCardItem(
-                    quiz = quizSummary,
-                    onSolveClick = { onNavigateToTakeQuiz(quizSummary.id) }
+        } else {
+            Box(modifier = Modifier.padding(innerPadding)) {
+                CourseListScreen(
+                    viewModel = courseListViewModel,
+                    onOpenCourse = { courseId, preferOffline ->
+                        onNavigateToCourse(courseId, preferOffline)
+                    }
                 )
             }
         }
