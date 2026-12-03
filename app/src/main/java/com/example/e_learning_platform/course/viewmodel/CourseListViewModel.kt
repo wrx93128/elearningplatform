@@ -8,6 +8,7 @@ import com.example.e_learning_platform.course.data.CourseRepository
 import com.example.e_learning_platform.course.model.CourseSection
 import com.example.e_learning_platform.course.model.CourseSummary
 import com.example.e_learning_platform.course.model.CourseSyncResult
+import com.example.e_learning_platform.course.notifications.NewMaterialsScheduler
 import com.example.e_learning_platform.network.ApiConfig
 import com.example.e_learning_platform.network.ApiProvider
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -134,6 +135,8 @@ class CourseListViewModel(
                         _uiState.update {
                             it.copy(statusMessage = "Zasymulowano zmianę treści kursu na serwerze API (zwiększono wersję). Wykonaj synchronizację!")
                         }
+                        // Natychmiastowe sprawdzenie nowych materiałów -> powiadomienie o aktualizacji
+                        NewMaterialsScheduler.checkNow(getApplication())
                         loadCourses()
                     }
                 }

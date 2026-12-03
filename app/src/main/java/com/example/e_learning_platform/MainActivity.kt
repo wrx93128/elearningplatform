@@ -1,10 +1,14 @@
 package com.example.e_learning_platform
 
-import android.app.Application
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Arrangement
@@ -59,6 +63,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import com.example.e_learning_platform.course.notifications.MaterialsNotifier
+import com.example.e_learning_platform.course.notifications.NewMaterialsScheduler
 import com.example.e_learning_platform.auth.ui.AuthContainerScreen
 import com.example.e_learning_platform.auth.viewmodel.AuthSessionState
 import com.example.e_learning_platform.auth.viewmodel.AuthViewModel
@@ -100,10 +107,14 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     is AuthSessionState.Authenticated -> {
+                        NewMaterialsNotificationsEffect()
                         MainScreen(
                             sessionState = sessionState,
                             courseListViewModel = courseListViewModel,
-                            onLogout = authViewModel::logout,
+                            onLogout = {
+                                NewMaterialsScheduler.cancelAll(this)
+                                authViewModel.logout()
+                            },
                             onNavigateToCreateQuiz = {
                                 startActivity(Intent(this, CreateQuizActivity::class.java))
                             },
@@ -117,6 +128,30 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Po zalogowaniu: tworzy kanał powiadomień, prosi o uprawnienie POST_NOTIFICATIONS (Android 13+)
+ * i planuje cykliczne sprawdzanie nowych materiałów w tle (WorkManager).
+ */
+@Composable
+private fun NewMaterialsNotificationsEffect() {
+    val context = LocalContext.current
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { /* Odmowa jest obsługiwana w MaterialsNotifier — powiadomienia po prostu nie są wysyłane. */ }
+
+    LaunchedEffect(Unit) {
+        MaterialsNotifier(context).ensureChannel()
+        NewMaterialsScheduler.schedulePeriodic(context)
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
 }
