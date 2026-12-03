@@ -2,6 +2,7 @@ package com.example.e_learning_platform.auth.api
 
 import com.example.e_learning_platform.auth.model.AuthValidation
 import com.example.e_learning_platform.auth.model.User
+import com.example.e_learning_platform.auth.model.UserRole
 import kotlinx.coroutines.delay
 import java.util.UUID
 
@@ -33,7 +34,8 @@ class MockAuthApiService(
         val adminUser = User(
             id = "user-admin-1",
             name = "Admin",
-            email = "admin@admin.com"
+            email = "admin@admin.com",
+            role = UserRole.ADMIN
         )
         usersDatabase[adminUser.email.lowercase()] = MockUserAccount(
             user = adminUser,
@@ -54,7 +56,7 @@ class MockAuthApiService(
             return Result.failure(IllegalArgumentException("401 Unauthorized"))
         }
 
-        return Result.success(account.user)
+        return Result.success(account.user.copy(token = "mock-token-${account.user.id}"))
     }
 
     override suspend fun register(name: String, email: String, password: String): Result<User> {
@@ -85,7 +87,7 @@ class MockAuthApiService(
             passwordHash = password
         )
 
-        return Result.success(newUser)
+        return Result.success(newUser.copy(token = "mock-token-${newUser.id}"))
     }
 
     companion object {

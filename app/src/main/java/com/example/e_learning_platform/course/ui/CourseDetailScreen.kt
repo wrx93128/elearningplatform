@@ -31,6 +31,12 @@ import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -69,10 +75,37 @@ fun CourseDetailScreen(
     viewModel: CourseDetailViewModel,
     courseId: String,
     onBackClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    canManageCourse: Boolean = false,
+    onEditClick: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
+    var showDeleteDialog by remember { mutableStateOf(false) }
+
+    if (showDeleteDialog && uiState.course != null) {
+        AlertDialog(
+            onDismissRequest = { showDeleteDialog = false },
+            icon = { Icon(Icons.Default.Delete, contentDescription = null) },
+            title = { Text("Usunąć kurs?") },
+            text = {
+                Text("Kurs \"${uiState.course?.title}\" zostanie trwale usunięty z serwera i z pamięci urządzenia. Tej operacji nie można cofnąć.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteDialog = false
+                        viewModel.deleteCourse(courseId)
+                    }
+                ) {
+                    Text("Usuń", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteDialog = false }) { Text("Anuluj") }
+            }
+        )
+    }
 
     LaunchedEffect(uiState.statusMessage) {
         uiState.statusMessage?.let { msg ->
@@ -110,6 +143,18 @@ fun CourseDetailScreen(
                     }
                 },
                 actions = {
+                    if (course != null && canManageCourse) {
+                        IconButton(onClick = onEditClick, enabled = !uiState.isDeleting) {
+                            Icon(Icons.Default.Edit, contentDescription = "Edytuj kurs")
+                        }
+                        IconButton(onClick = { showDeleteDialog = true }, enabled = !uiState.isDeleting) {
+                            if (uiState.isDeleting) {
+                                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                            } else {
+                                Icon(Icons.Default.Delete, contentDescription = "Usuń kurs")
+                            }
+                        }
+                    }
                     if (course != null) {
                         IconButton(
                             onClick = { viewModel.downloadOrSync(course.id) },

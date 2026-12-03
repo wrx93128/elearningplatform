@@ -6,6 +6,9 @@ import com.example.e_learning_platform.quiz.model.Quiz
 import com.example.e_learning_platform.quiz.model.QuizResult
 import com.example.e_learning_platform.quiz.model.QuizSubmissionRequest
 import com.example.e_learning_platform.quiz.model.QuizSummary
+import com.example.e_learning_platform.quiz.model.SubmissionHistoryItem
+import com.example.e_learning_platform.network.ApiErrors
+import com.example.e_learning_platform.network.ApiException
 import com.example.e_learning_platform.quiz.model.QuizValidationResult
 import com.example.e_learning_platform.quiz.model.QuizValidator
 import kotlinx.serialization.json.jsonObject
@@ -89,6 +92,17 @@ class RemoteQuizApiService(
         }.recoverCatching { throwable ->
             if (throwable is NoSuchElementException || throwable is IllegalArgumentException) throw throwable
             throw java.io.IOException("Błąd wysyłania odpowiedzi na serwer.", throwable)
+        }
+    }
+
+    override suspend fun getMySubmissions(): Result<List<SubmissionHistoryItem>> {
+        return runCatching {
+            val response = api.getMySubmissions()
+            if (!response.isSuccessful) throw ApiErrors.toException(response)
+            response.body() ?: emptyList()
+        }.recoverCatching { throwable ->
+            if (throwable is ApiException) throw throwable
+            throw java.io.IOException("Nie można pobrać wyników — brak połączenia z serwerem.", throwable)
         }
     }
 

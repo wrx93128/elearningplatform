@@ -16,6 +16,8 @@ data class CourseDetailUiState(
     val course: Course? = null,
     val isLoading: Boolean = false,
     val isSyncing: Boolean = false,
+    val isDeleting: Boolean = false,
+    val isDeleted: Boolean = false,
     val isLoadedFromLocalCopy: Boolean = false,
     val errorMessage: String? = null,
     val statusMessage: String? = null
@@ -65,6 +67,25 @@ class CourseDetailViewModel(
                 }
                 is CourseSyncResult.Error -> {
                     _uiState.update { it.copy(isSyncing = false, errorMessage = result.errorMessage) }
+                }
+            }
+        }
+    }
+
+    fun deleteCourse(courseId: String) {
+        if (_uiState.value.isDeleting) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isDeleting = true, errorMessage = null) }
+            val result = repository.deleteCourse(courseId)
+            _uiState.update {
+                if (result.isSuccess) {
+                    it.copy(isDeleting = false, isDeleted = true)
+                } else {
+                    it.copy(
+                        isDeleting = false,
+                        errorMessage = result.exceptionOrNull()?.localizedMessage
+                            ?: "Nie udało się usunąć kursu."
+                    )
                 }
             }
         }

@@ -5,6 +5,7 @@ import com.example.e_learning_platform.course.api.CourseApiService
 import com.example.e_learning_platform.course.model.Course
 import com.example.e_learning_platform.course.model.CourseSummary
 import com.example.e_learning_platform.course.model.CourseSyncResult
+import com.example.e_learning_platform.course.model.CourseUpsertRequest
 import com.example.e_learning_platform.course.sync.CourseSyncManager
 
 class CourseRepository(
@@ -104,6 +105,30 @@ class CourseRepository(
 
     suspend fun deleteOfflineCourse(courseId: String): Boolean {
         return localStorage.deleteLocalCourse(courseId)
+    }
+
+    suspend fun createCourse(request: CourseUpsertRequest): Result<Course> =
+        apiService.createCourse(request)
+
+    /** Aktualizuje kurs na serwerze; jeśli kurs był pobrany offline, odświeża też kopię lokalną. */
+    suspend fun updateCourse(courseId: String, request: CourseUpsertRequest): Result<Course> {
+        val result = apiService.updateCourse(courseId, request)
+        val updated = result.getOrNull() ?: return result
+        if (localStorage.isCourseDownloaded(courseId)) {
+            runCatching {
+                localStorage.saveCourseLocally(updated) { url -> apiService.downloadImageBytes(url) }
+            }
+        }
+        return result
+    }
+
+    /** Usuwa kurs z serwera oraz jego kopię offline z urządzenia. */
+    suspend fun deleteCourse(courseId: String): Result<Unit> {
+        val result = apiService.deleteCourse(courseId)
+        if (result.isSuccess) {
+            localStorage.deleteLocalCourse(courseId)
+        }
+        return result
     }
 
     suspend fun isCourseDownloaded(courseId: String): Boolean {

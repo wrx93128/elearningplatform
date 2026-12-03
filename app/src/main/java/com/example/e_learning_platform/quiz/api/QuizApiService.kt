@@ -6,6 +6,7 @@ import com.example.e_learning_platform.quiz.model.Quiz
 import com.example.e_learning_platform.quiz.model.QuizResult
 import com.example.e_learning_platform.quiz.model.QuizSubmissionRequest
 import com.example.e_learning_platform.quiz.model.QuizSummary
+import com.example.e_learning_platform.quiz.model.SubmissionHistoryItem
 
 interface QuizApiService {
 
@@ -16,6 +17,9 @@ interface QuizApiService {
     suspend fun getQuizById(id: String): Result<Quiz>
 
     suspend fun submitQuiz(submission: QuizSubmissionRequest): Result<QuizResult>
+
+    /** Historia podejść zalogowanego użytkownika (wymaga tokenu JWT). */
+    suspend fun getMySubmissions(): Result<List<SubmissionHistoryItem>>
 
     companion object {
         val default: QuizApiService get() = ApiProvider.quizApiService

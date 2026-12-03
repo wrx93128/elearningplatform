@@ -24,7 +24,7 @@ class RemoteAuthApiService(
                 val body = response.body()
                 val user = body?.toUser()
                 if (user != null) {
-                    user
+                    user.copy(token = body.token)
                 } else {
                     throw IllegalArgumentException("Błędna odpowiedź serwera (brak danych użytkownika)")
                 }
@@ -62,7 +62,7 @@ class RemoteAuthApiService(
                 val body = response.body()
                 val user = body?.toUser()
                 if (user != null) {
-                    user
+                    user.copy(token = body.token)
                 } else {
                     throw IllegalArgumentException("Błędna odpowiedź serwera (brak danych użytkownika)")
                 }

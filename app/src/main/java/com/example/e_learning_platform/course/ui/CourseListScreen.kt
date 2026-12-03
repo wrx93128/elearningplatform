@@ -30,6 +30,8 @@ import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -62,7 +64,9 @@ import com.example.e_learning_platform.course.viewmodel.CourseListViewModel
 fun CourseListScreen(
     viewModel: CourseListViewModel,
     onOpenCourse: (String, Boolean) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    canManageCourses: Boolean = false,
+    onCreateCourse: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -83,6 +87,15 @@ fun CourseListScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         snackbarHost = { SnackbarHost(snackbarHostState) },
+        floatingActionButton = {
+            if (canManageCourses) {
+                ExtendedFloatingActionButton(
+                    onClick = onCreateCourse,
+                    icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                    text = { Text("Nowy kurs") }
+                )
+            }
+        },
         topBar = {
             CenterAlignedTopAppBar(
                 title = {

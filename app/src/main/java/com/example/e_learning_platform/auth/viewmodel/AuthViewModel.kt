@@ -67,7 +67,14 @@ class AuthViewModel @JvmOverloads constructor(
     }
 
     fun checkSession() {
-        val user = sessionManager.getCurrentUser()
+        var user = sessionManager.getCurrentUser()
+
+        // Sesja zapisana przez starszą wersję aplikacji nie ma tokenu JWT — bez niego
+        // API nie przypisze wyników do użytkownika, więc wymagamy ponownego logowania.
+        if (user != null && user.token.isNullOrBlank()) {
+            sessionManager.clearSession()
+            user = null
+        }
 
         val initialSession = if (user != null) {
             AuthSessionState.Authenticated(user)

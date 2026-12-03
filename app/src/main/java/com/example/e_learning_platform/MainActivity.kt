@@ -77,12 +77,27 @@ import com.example.e_learning_platform.quiz.model.QuizSummary
 import com.example.e_learning_platform.quiz.ui.CreateQuizActivity
 import com.example.e_learning_platform.quiz.ui.QuizTakingActivity
 import com.example.e_learning_platform.ui.theme.ElearningplatformTheme
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material.icons.filled.Insights
+import com.example.e_learning_platform.course.ui.CourseEditorActivity
+import com.example.e_learning_platform.quiz.ui.ProgressScreen
+import com.example.e_learning_platform.quiz.viewmodel.ProgressViewModel
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
     private val authViewModel: AuthViewModel by viewModels()
     private val courseListViewModel: CourseListViewModel by viewModels()
+    private val progressViewModel: ProgressViewModel by viewModels()
+
+    /** Zwiększany po powrocie z innego ekranu, żeby odświeżyć listy (quizy, kursy, wyniki). */
+    private val refreshKey = mutableIntStateOf(0)
+
+    override fun onRestart() {
+        super.onRestart()
+        refreshKey.intValue++
+        courseListViewModel.loadCourses()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -111,6 +126,11 @@ class MainActivity : ComponentActivity() {
                         MainScreen(
                             sessionState = sessionState,
                             courseListViewModel = courseListViewModel,
+                            progressViewModel = progressViewModel,
+                            refreshKey = refreshKey.intValue,
+                            onNavigateToCreateCourse = {
+                                startActivity(CourseEditorActivity.createIntent(this))
+                            },
                             onLogout = {
                                 NewMaterialsScheduler.cancelAll(this)
                                 authViewModel.logout()
@@ -161,13 +181,16 @@ private fun NewMaterialsNotificationsEffect() {
 fun MainScreen(
     sessionState: AuthSessionState.Authenticated,
     courseListViewModel: CourseListViewModel,
+    progressViewModel: ProgressViewModel,
+    refreshKey: Int,
+    onNavigateToCreateCourse: () -> Unit,
     onLogout: () -> Unit,
     onNavigateToCreateQuiz: () -> Unit,
     onNavigateToTakeQuiz: (String) -> Unit,
     onNavigateToCourse: (String, Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var quizzes by remember { mutableStateOf<List<QuizSummary>>(emptyList()) }
     val coroutineScope = rememberCoroutineScope()
 
@@ -178,8 +201,12 @@ fun MainScreen(
         }
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(refreshKey) {
         loadQuizzes()
+    }
+
+    LaunchedEffect(selectedTab, refreshKey) {
+        if (selectedTab == TAB_PROGRESS) progressViewModel.load()
     }
 
     Scaffold(
@@ -197,6 +224,12 @@ fun MainScreen(
                     onClick = { selectedTab = 1 },
                     icon = { Icon(Icons.Default.Book, contentDescription = null) },
                     label = { Text("Kursy Offline") }
+                )
+                NavigationBarItem(
+                    selected = selectedTab == TAB_PROGRESS,
+                    onClick = { selectedTab = TAB_PROGRESS },
+                    icon = { Icon(Icons.Default.Insights, contentDescription = null) },
+                    label = { Text("Wyniki") }
                 )
             }
         }
@@ -301,18 +334,29 @@ fun MainScreen(
                     }
                 }
             }
-        } else {
+        } else if (selectedTab == 1) {
             Box(modifier = Modifier.padding(innerPadding)) {
                 CourseListScreen(
                     viewModel = courseListViewModel,
                     onOpenCourse = { courseId, preferOffline ->
                         onNavigateToCourse(courseId, preferOffline)
-                    }
+                    },
+                    canManageCourses = sessionState.user.canManageCourses,
+                    onCreateCourse = onNavigateToCreateCourse
+                )
+            }
+        } else {
+            Box(modifier = Modifier.padding(innerPadding)) {
+                ProgressScreen(
+                    viewModel = progressViewModel,
+                    onReLogin = onLogout
                 )
             }
         }
     }
 }
+
+private const val TAB_PROGRESS = 2
 
 @Composable
 fun QuizCardItem(

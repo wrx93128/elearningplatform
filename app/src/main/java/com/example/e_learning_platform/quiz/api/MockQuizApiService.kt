@@ -11,6 +11,8 @@ import com.example.e_learning_platform.quiz.model.QuizOption
 import com.example.e_learning_platform.quiz.model.QuizResult
 import com.example.e_learning_platform.quiz.model.QuizSubmissionRequest
 import com.example.e_learning_platform.quiz.model.QuizSummary
+import com.example.e_learning_platform.quiz.model.SubmissionHistoryItem
+import java.time.Instant
 import com.example.e_learning_platform.quiz.model.QuizValidationResult
 import com.example.e_learning_platform.quiz.model.QuizValidator
 import kotlinx.coroutines.sync.Mutex
@@ -30,6 +32,7 @@ class MockQuizApiService : QuizApiService {
 
     private val mutex = Mutex()
     private val storedQuizzes = mutableMapOf<String, StoredQuiz>()
+    private val submissionHistory = mutableListOf<SubmissionHistoryItem>()
 
     init {
         val sampleQuizId = "sample-quiz-1"
@@ -167,7 +170,25 @@ class MockQuizApiService : QuizApiService {
             questionResults = questionResults
         )
 
+        submissionHistory.add(
+            0,
+            SubmissionHistoryItem(
+                submissionId = result.submissionId,
+                quizId = result.quizId,
+                quizTitle = result.quizTitle,
+                score = result.score,
+                maxScore = result.maxScore,
+                percentage = result.percentage,
+                passed = result.passed,
+                submittedAt = Instant.now().toString()
+            )
+        )
+
         Result.success(result)
+    }
+
+    override suspend fun getMySubmissions(): Result<List<SubmissionHistoryItem>> = mutex.withLock {
+        Result.success(submissionHistory.toList())
     }
 
     private fun toPublicQuiz(stored: StoredQuiz): Quiz {

@@ -3,6 +3,9 @@ package com.example.e_learning_platform.course.api
 import com.example.e_learning_platform.course.model.Course
 import com.example.e_learning_platform.course.model.CourseSection
 import com.example.e_learning_platform.course.model.CourseSummary
+import com.example.e_learning_platform.course.model.CourseUpsertRequest
+import com.example.e_learning_platform.course.model.toUpsertRequest
+import java.util.UUID
 import com.example.e_learning_platform.course.model.CourseVersionInfo
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -172,4 +175,58 @@ class MockCourseApiService : CourseApiService {
         )
         Result.success(mockPngBytes)
     }
+
+    override suspend fun createCourse(request: CourseUpsertRequest): Result<Course> = mutex.withLock {
+        if (isSimulatedOffline) {
+            return@withLock Result.failure(IllegalStateException("Simulated offline: Network unavailable"))
+        }
+        val id = "course-" + UUID.randomUUID().toString().take(8)
+        val course = courseFromRequest(id, request, version = 1L)
+        coursesMap[id] = course
+        Result.success(course)
+    }
+
+    override suspend fun updateCourse(id: String, request: CourseUpsertRequest): Result<Course> = mutex.withLock {
+        if (isSimulatedOffline) {
+            return@withLock Result.failure(IllegalStateException("Simulated offline: Network unavailable"))
+        }
+        val existing = coursesMap[id]
+            ?: return@withLock Result.failure(NoSuchElementException("Course '$id' not found"))
+        if (existing.toUpsertRequest() == request) {
+            return@withLock Result.success(existing)
+        }
+        val updated = courseFromRequest(id, request, version = existing.version + 1)
+        coursesMap[id] = updated
+        Result.success(updated)
+    }
+
+    override suspend fun deleteCourse(id: String): Result<Unit> = mutex.withLock {
+        if (isSimulatedOffline) {
+            return@withLock Result.failure(IllegalStateException("Simulated offline: Network unavailable"))
+        }
+        if (coursesMap.remove(id) == null) {
+            return@withLock Result.failure(NoSuchElementException("Course '$id' not found"))
+        }
+        Result.success(Unit)
+    }
+
+    private fun courseFromRequest(id: String, request: CourseUpsertRequest, version: Long): Course = Course(
+        id = id,
+        title = request.title,
+        description = request.description,
+        category = request.category,
+        coverImageUrl = request.coverImageUrl,
+        version = version,
+        updatedAt = DateTimeFormatter.ISO_INSTANT.format(Instant.now()),
+        sections = request.sections.mapIndexed { index, input ->
+            CourseSection(
+                id = "$id-sec-${index + 1}",
+                title = input.title,
+                order = index + 1,
+                textContent = input.textContent,
+                imageUrl = input.imageUrl,
+                imageCaption = input.imageCaption
+            )
+        }
+    )
 }

@@ -2,6 +2,8 @@ package com.example.e_learning_platform.course.api
 
 import com.example.e_learning_platform.course.model.Course
 import com.example.e_learning_platform.course.model.CourseSummary
+import com.example.e_learning_platform.course.model.CourseUpsertRequest
+import com.example.e_learning_platform.network.ApiErrors
 import com.example.e_learning_platform.course.model.CourseVersionInfo
 import com.example.e_learning_platform.network.NetworkClient
 
@@ -38,5 +40,22 @@ class RemoteCourseApiService : CourseApiService {
                 throw IllegalStateException("HTTP ${response.code()} downloading image from $imageUrl")
             }
         }
+    }
+
+    override suspend fun createCourse(request: CourseUpsertRequest): Result<Course> = runCatching {
+        val response = api.createCourse(request)
+        if (!response.isSuccessful) throw ApiErrors.toException(response)
+        response.body() ?: throw IllegalStateException("Serwer zwrócił pustą odpowiedź.")
+    }
+
+    override suspend fun updateCourse(id: String, request: CourseUpsertRequest): Result<Course> = runCatching {
+        val response = api.updateCourse(id, request)
+        if (!response.isSuccessful) throw ApiErrors.toException(response)
+        response.body() ?: throw IllegalStateException("Serwer zwrócił pustą odpowiedź.")
+    }
+
+    override suspend fun deleteCourse(id: String): Result<Unit> = runCatching {
+        val response = api.deleteCourse(id)
+        if (!response.isSuccessful) throw ApiErrors.toException(response)
     }
 }

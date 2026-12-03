@@ -5,6 +5,7 @@ import com.example.e_learning_platform.quiz.model.Quiz
 import com.example.e_learning_platform.quiz.model.QuizResult
 import com.example.e_learning_platform.quiz.model.QuizSubmissionRequest
 import com.example.e_learning_platform.quiz.model.QuizSummary
+import com.example.e_learning_platform.quiz.model.SubmissionHistoryItem
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
@@ -18,6 +19,9 @@ interface QuizNetworkApi {
 
     @GET("api/quizzes")
     suspend fun getQuizzes(): Response<List<QuizSummary>>
+
+    @GET("api/quizzes/submissions/me")
+    suspend fun getMySubmissions(): Response<List<SubmissionHistoryItem>>
 
     @GET("api/quizzes/{id}")
     suspend fun getQuizById(@Path("id") id: String): Response<Quiz>
