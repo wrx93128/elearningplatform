@@ -43,3 +43,23 @@ data class CreateQuizRequest(
     @SerialName("passingPercentage")
     val passingPercentage: Int = 60
 )
+
+/**
+ * Odpowiedź GET /api/quizzes/{id}/edit — pełny quiz z poprawnymi odpowiedziami i wyjaśnieniami.
+ * Pola pytań/odpowiedzi mają te same nazwy co w żądaniu tworzenia, więc można je od razu edytować.
+ */
+@Serializable
+data class QuizForEditing(
+    @SerialName("id")
+    val id: String,
+    @SerialName("title")
+    val title: String,
+    @SerialName("description")
+    val description: String = "",
+    @SerialName("timeLimitMinutes")
+    val timeLimitMinutes: Int? = null,
+    @SerialName("passingPercentage")
+    val passingPercentage: Int = 60,
+    @SerialName("questions")
+    val questions: List<CreateQuestionRequest>
+)

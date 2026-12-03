@@ -2,6 +2,7 @@ package com.example.e_learning_platform.quiz.api
 
 import com.example.e_learning_platform.network.NetworkClient
 import com.example.e_learning_platform.quiz.model.CreateQuizRequest
+import com.example.e_learning_platform.quiz.model.QuizForEditing
 import com.example.e_learning_platform.quiz.model.Quiz
 import com.example.e_learning_platform.quiz.model.QuizResult
 import com.example.e_learning_platform.quiz.model.QuizSubmissionRequest
@@ -94,6 +95,35 @@ class RemoteQuizApiService(
             throw java.io.IOException("Błąd wysyłania odpowiedzi na serwer.", throwable)
         }
     }
+
+    override suspend fun getQuizForEditing(id: String): Result<QuizForEditing> = callApi("pobierania quizu do edycji") {
+        val response = api.getQuizForEditing(id)
+        if (!response.isSuccessful) throw ApiErrors.toException(response)
+        response.body() ?: throw IllegalStateException("Serwer zwrócił pustą odpowiedź.")
+    }
+
+    override suspend fun updateQuiz(id: String, request: CreateQuizRequest): Result<Quiz> {
+        when (val validation = QuizValidator.validateCreateQuiz(request)) {
+            is QuizValidationResult.Invalid -> return Result.failure(IllegalArgumentException(validation.errorMessage))
+            is QuizValidationResult.Valid -> {}
+        }
+        return callApi("zapisywania quizu") {
+            val response = api.updateQuiz(id, request)
+            if (!response.isSuccessful) throw ApiErrors.toException(response)
+            response.body() ?: throw IllegalStateException("Serwer zwrócił pustą odpowiedź.")
+        }
+    }
+
+    override suspend fun deleteQuiz(id: String): Result<Unit> = callApi("usuwania quizu") {
+        val response = api.deleteQuiz(id)
+        if (!response.isSuccessful) throw ApiErrors.toException(response)
+    }
+
+    private inline fun <T> callApi(action: String, block: () -> T): Result<T> =
+        runCatching(block).recoverCatching { throwable ->
+            if (throwable is ApiException || throwable is IllegalStateException) throw throwable
+            throw java.io.IOException("Błąd połączenia z serwerem podczas $action.", throwable)
+        }
 
     override suspend fun getMySubmissions(): Result<List<SubmissionHistoryItem>> {
         return runCatching {

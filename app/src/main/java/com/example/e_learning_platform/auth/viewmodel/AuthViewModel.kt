@@ -278,6 +278,13 @@ class AuthViewModel @JvmOverloads constructor(
         }
     }
 
+    /** Aktualizuje dane zalogowanego użytkownika (np. nowa rola z GET /api/users/me). */
+    fun updateCurrentUser(user: User) {
+        if (_uiState.value.sessionState !is AuthSessionState.Authenticated) return
+        sessionManager.saveUserSession(user)
+        _uiState.update { it.copy(sessionState = AuthSessionState.Authenticated(user)) }
+    }
+
     fun logout() {
         sessionManager.clearSession()
         _uiState.update {

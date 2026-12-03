@@ -28,7 +28,7 @@ open class SessionManager(context: Context) : ISessionManager {
             ?.putString(KEY_USER_NAME, user.name)
             ?.putString(KEY_USER_EMAIL, user.email)
             ?.putString(KEY_USER_ROLE, user.role)
-            ?.putString(KEY_TOKEN, user.token)
+            ?.putString(KEY_TOKEN, user.token?.let(TokenCipher::encrypt))
             ?.apply()
         AuthTokenStore.token = user.token
     }
@@ -48,7 +48,7 @@ open class SessionManager(context: Context) : ISessionManager {
         val name = prefs?.getString(KEY_USER_NAME, "") ?: ""
         val email = prefs?.getString(KEY_USER_EMAIL, "") ?: ""
         val role = prefs?.getString(KEY_USER_ROLE, null) ?: UserRole.STUDENT
-        val token = prefs?.getString(KEY_TOKEN, null)
+        val token = prefs?.getString(KEY_TOKEN, null)?.let(TokenCipher::decrypt)
         AuthTokenStore.token = token
         return User(id = id, name = name, email = email, role = role, token = token)
     }
@@ -60,6 +60,6 @@ open class SessionManager(context: Context) : ISessionManager {
         private const val KEY_USER_NAME = "user_name"
         private const val KEY_USER_EMAIL = "user_email"
         private const val KEY_USER_ROLE = "user_role"
-        private const val KEY_TOKEN = "auth_token"
+        private const val KEY_TOKEN = "auth_token_encrypted"
     }
 }

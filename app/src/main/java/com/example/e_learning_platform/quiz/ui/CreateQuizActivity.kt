@@ -4,6 +4,12 @@ import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import com.example.e_learning_platform.quiz.viewmodel.QuizEditorViewModel
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.activity.viewModels
+import android.content.Intent
+import android.content.Context
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -48,7 +54,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,25 +62,26 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.example.e_learning_platform.quiz.api.QuizApiService
 import com.example.e_learning_platform.quiz.model.CreateQuestionRequest
 import com.example.e_learning_platform.quiz.model.QuestionType
 import com.example.e_learning_platform.quiz.model.Quiz
-import com.example.e_learning_platform.quiz.model.QuizValidationResult
-import com.example.e_learning_platform.quiz.state.QuizCreationState
 import com.example.e_learning_platform.ui.theme.ElearningplatformTheme
-import kotlinx.coroutines.launch
 
+/** Tworzenie quizu (bez ID) albo edycja istniejącego (z ID). Zwraca RESULT_OK po zapisie. */
 class CreateQuizActivity : ComponentActivity() {
+
+    private val viewModel: QuizEditorViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        viewModel.init(intent.getStringExtra(EXTRA_QUIZ_ID))
         setContent {
             ElearningplatformTheme {
                 CreateQuizScreen(
+                    viewModel = viewModel,
                     onNavigateBack = { finish() },
-                    onQuizCreated = { createdQuiz ->
+                    onQuizSaved = {
                         setResult(RESULT_OK)
                         finish()
                     }
@@ -83,50 +89,55 @@ class CreateQuizActivity : ComponentActivity() {
             }
         }
     }
+
+    companion object {
+        private const val EXTRA_QUIZ_ID = "extra_quiz_id"
+
+        fun createIntent(context: Context, quizId: String? = null): Intent =
+            Intent(context, CreateQuizActivity::class.java).apply {
+                if (quizId != null) putExtra(EXTRA_QUIZ_ID, quizId)
+            }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CreateQuizScreen(
+    viewModel: QuizEditorViewModel,
     onNavigateBack: () -> Unit,
-    onQuizCreated: (Quiz) -> Unit,
+    onQuizSaved: (Quiz) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var state by remember { mutableStateOf(QuizCreationState()) }
-    var validationErrors by remember { mutableStateOf<List<String>?>(null) }
-    var isSubmitting by remember { mutableStateOf(false) }
+    val uiState by viewModel.uiState.collectAsState()
+    val state = uiState.form
+    val validationErrors = uiState.validationErrors
+    val isSubmitting = uiState.isSubmitting
 
     val context = LocalContext.current
-    val coroutineScope = rememberCoroutineScope()
-
     val totalPoints = state.questions.sumOf { it.points }
 
-    fun submitQuiz() {
-        when (val validation = state.validate()) {
-            is QuizValidationResult.Invalid -> {
-                validationErrors = validation.errors
-            }
-            is QuizValidationResult.Valid -> {
-                coroutineScope.launch {
-                    isSubmitting = true
-                    val result = QuizApiService.default.createQuiz(state.toCreateQuizRequest())
-                    isSubmitting = false
-                    result.onSuccess { createdQuiz ->
-                        Toast.makeText(context, "Quiz '${createdQuiz.title}' został utworzony!", Toast.LENGTH_SHORT).show()
-                        onQuizCreated(createdQuiz)
-                    }.onFailure { error ->
-                        Toast.makeText(context, "Błąd tworzenia quizu: ${error.message}", Toast.LENGTH_LONG).show()
-                    }
-                }
-            }
-        }
+    fun submitQuiz() = viewModel.submit()
+
+    LaunchedEffect(uiState.savedQuiz) {
+        val saved = uiState.savedQuiz ?: return@LaunchedEffect
+        val message = if (uiState.isEditMode) "Zapisano zmiany w quizie '${saved.title}'." else "Quiz '${saved.title}' został utworzony!"
+        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        onQuizSaved(saved)
+    }
+
+    LaunchedEffect(uiState.submitError) {
+        val error = uiState.submitError ?: return@LaunchedEffect
+        Toast.makeText(context, "Błąd zapisu quizu: $error", Toast.LENGTH_LONG).show()
+        viewModel.clearSubmitError()
     }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
             CenterAlignedTopAppBar(
-                title = { Text("Kreator quizu", fontWeight = FontWeight.Bold) },
+                title = {
+                    Text(if (uiState.isEditMode) "Edycja quizu" else "Kreator quizu", fontWeight = FontWeight.Bold)
+                },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(Icons.Default.ArrowBack, contentDescription = "Wstecz")
@@ -155,6 +166,26 @@ fun CreateQuizScreen(
             )
         }
     ) { innerPadding ->
+        if (uiState.isLoading || uiState.loadError != null) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .padding(32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                if (uiState.isLoading) {
+                    CircularProgressIndicator()
+                } else {
+                    Text(uiState.loadError.orEmpty(), color = MaterialTheme.colorScheme.error)
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Button(onClick = viewModel::loadForEditing) { Text("Spróbuj ponownie") }
+                }
+            }
+            return@Scaffold
+        }
+
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
@@ -170,10 +201,10 @@ fun CreateQuizScreen(
                     description = state.description,
                     timeLimitMinutes = state.timeLimitMinutes,
                     passingPercentage = state.passingPercentage,
-                    onTitleChange = { state = state.updateTitle(it) },
-                    onDescriptionChange = { state = state.updateDescription(it) },
-                    onTimeLimitChange = { state = state.updateTimeLimit(it) },
-                    onPassingPercentageChange = { state = state.updatePassingPercentage(it) }
+                    onTitleChange = { value -> viewModel.updateForm { form -> form.updateTitle(value) } },
+                    onDescriptionChange = { value -> viewModel.updateForm { form -> form.updateDescription(value) } },
+                    onTimeLimitChange = { value -> viewModel.updateForm { form -> form.updateTimeLimit(value) } },
+                    onPassingPercentageChange = { value -> viewModel.updateForm { form -> form.updatePassingPercentage(value) } }
                 )
             }
 
@@ -196,7 +227,7 @@ fun CreateQuizScreen(
                         )
                     }
                     OutlinedButton(
-                        onClick = { state = state.addQuestion() }
+                        onClick = { viewModel.updateForm { it.addQuestion() } }
                     ) {
                         Icon(Icons.Default.Add, contentDescription = null)
                         Spacer(modifier = Modifier.width(4.dp))
@@ -211,31 +242,31 @@ fun CreateQuizScreen(
                     question = question,
                     canDelete = state.questions.size > 1,
                     onTextChange = { text ->
-                        state = state.updateQuestionText(question.id, text)
+                        viewModel.updateForm { it.updateQuestionText(question.id, text) }
                     },
                     onTypeChange = { newType ->
-                        state = state.updateQuestionType(question.id, newType)
+                        viewModel.updateForm { it.updateQuestionType(question.id, newType) }
                     },
                     onPointsChange = { points ->
-                        state = state.updateQuestionPoints(question.id, points)
+                        viewModel.updateForm { it.updateQuestionPoints(question.id, points) }
                     },
                     onExplanationChange = { explanation ->
-                        state = state.updateQuestionExplanation(question.id, explanation)
+                        viewModel.updateForm { it.updateQuestionExplanation(question.id, explanation) }
                     },
                     onDeleteQuestion = {
-                        state = state.removeQuestion(question.id)
+                        viewModel.updateForm { it.removeQuestion(question.id) }
                     },
                     onAddOption = {
-                        state = state.addOption(question.id)
+                        viewModel.updateForm { it.addOption(question.id) }
                     },
                     onRemoveOption = { optionId ->
-                        state = state.removeOption(question.id, optionId)
+                        viewModel.updateForm { it.removeOption(question.id, optionId) }
                     },
                     onOptionTextChange = { optionId, text ->
-                        state = state.updateOptionText(question.id, optionId, text)
+                        viewModel.updateForm { it.updateOptionText(question.id, optionId, text) }
                     },
                     onToggleCorrectness = { optionId ->
-                        state = state.toggleOptionCorrectness(question.id, optionId)
+                        viewModel.updateForm { it.toggleOptionCorrectness(question.id, optionId) }
                     }
                 )
             }
@@ -248,7 +279,7 @@ fun CreateQuizScreen(
                         .padding(vertical = 16.dp),
                     enabled = !isSubmitting
                 ) {
-                    Text("Utwórz quiz ($totalPoints pkt)")
+                    Text(if (uiState.isEditMode) "Zapisz zmiany ($totalPoints pkt)" else "Utwórz quiz ($totalPoints pkt)")
                 }
                 Spacer(modifier = Modifier.height(16.dp))
             }
@@ -257,7 +288,7 @@ fun CreateQuizScreen(
 
     if (validationErrors != null) {
         AlertDialog(
-            onDismissRequest = { validationErrors = null },
+            onDismissRequest = { viewModel.dismissValidationErrors() },
             title = { Text("Błędy formularza", fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -267,7 +298,7 @@ fun CreateQuizScreen(
                 }
             },
             confirmButton = {
-                Button(onClick = { validationErrors = null }) {
+                Button(onClick = { viewModel.dismissValidationErrors() }) {
                     Text("Rozumiem")
                 }
             }

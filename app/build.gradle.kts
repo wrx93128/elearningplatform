@@ -33,9 +33,15 @@ android {
 
         buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
         buildConfigField("Boolean", "USE_MOCK_API", "$useMockApi")
+
+        // HTTP bez szyfrowania (lokalny backend na emulatorze) dozwolony tylko w debug
+        manifestPlaceholders["usesCleartextTraffic"] = "false"
     }
 
     buildTypes {
+        debug {
+            manifestPlaceholders["usesCleartextTraffic"] = "true"
+        }
         release {
             optimization {
                 enable = true

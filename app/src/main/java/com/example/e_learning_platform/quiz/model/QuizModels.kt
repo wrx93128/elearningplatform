@@ -60,5 +60,8 @@ data class QuizSummary(
     @SerialName("totalPoints")
     val totalPoints: Int,
     @SerialName("timeLimitMinutes")
-    val timeLimitMinutes: Int? = null
+    val timeLimitMinutes: Int? = null,
+    /** ID autora (null = quiz bez autora / tryb mock); edytować może autor lub ADMIN. */
+    @SerialName("createdById")
+    val createdById: String? = null
 )

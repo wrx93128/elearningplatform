@@ -1,5 +1,6 @@
 package com.example.e_learning_platform.network
 
+import com.example.e_learning_platform.BuildConfig
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -20,8 +21,15 @@ object NetworkClient {
     }
 
     private val okHttpClient: OkHttpClient by lazy {
+        // Pełne logi tylko w wersji debug; nagłówek z tokenem nigdy nie trafia do Logcata.
+        // Treść zapytań (np. hasło przy logowaniu) logujemy wyłącznie w debug.
         val logging = HttpLoggingInterceptor().apply {
-            level = HttpLoggingInterceptor.Level.BODY
+            level = if (BuildConfig.DEBUG) {
+                HttpLoggingInterceptor.Level.BODY
+            } else {
+                HttpLoggingInterceptor.Level.NONE
+            }
+            redactHeader("Authorization")
         }
 
         OkHttpClient.Builder()

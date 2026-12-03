@@ -82,6 +82,16 @@ import androidx.compose.material.icons.filled.Insights
 import com.example.e_learning_platform.course.ui.CourseEditorActivity
 import com.example.e_learning_platform.quiz.ui.ProgressScreen
 import com.example.e_learning_platform.quiz.viewmodel.ProgressViewModel
+import androidx.compose.material.icons.filled.AccountCircle
+import com.example.e_learning_platform.auth.model.User
+import com.example.e_learning_platform.auth.ui.ProfileScreen
+import com.example.e_learning_platform.auth.viewmodel.ProfileViewModel
+import android.widget.Toast
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Delete
+import com.example.e_learning_platform.auth.model.UserRole
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -89,6 +99,7 @@ class MainActivity : ComponentActivity() {
     private val authViewModel: AuthViewModel by viewModels()
     private val courseListViewModel: CourseListViewModel by viewModels()
     private val progressViewModel: ProgressViewModel by viewModels()
+    private val profileViewModel: ProfileViewModel by viewModels()
 
     /** Zwiększany po powrocie z innego ekranu, żeby odświeżyć listy (quizy, kursy, wyniki). */
     private val refreshKey = mutableIntStateOf(0)
@@ -127,6 +138,8 @@ class MainActivity : ComponentActivity() {
                             sessionState = sessionState,
                             courseListViewModel = courseListViewModel,
                             progressViewModel = progressViewModel,
+                            profileViewModel = profileViewModel,
+                            onUserUpdated = authViewModel::updateCurrentUser,
                             refreshKey = refreshKey.intValue,
                             onNavigateToCreateCourse = {
                                 startActivity(CourseEditorActivity.createIntent(this))
@@ -137,6 +150,9 @@ class MainActivity : ComponentActivity() {
                             },
                             onNavigateToCreateQuiz = {
                                 startActivity(Intent(this, CreateQuizActivity::class.java))
+                            },
+                            onNavigateToEditQuiz = { quizId ->
+                                startActivity(CreateQuizActivity.createIntent(this, quizId))
                             },
                             onNavigateToTakeQuiz = { quizId ->
                                 startActivity(QuizTakingActivity.createIntent(this, quizId))
@@ -182,17 +198,23 @@ fun MainScreen(
     sessionState: AuthSessionState.Authenticated,
     courseListViewModel: CourseListViewModel,
     progressViewModel: ProgressViewModel,
+    profileViewModel: ProfileViewModel,
+    onUserUpdated: (User) -> Unit,
     refreshKey: Int,
     onNavigateToCreateCourse: () -> Unit,
     onLogout: () -> Unit,
     onNavigateToCreateQuiz: () -> Unit,
+    onNavigateToEditQuiz: (String) -> Unit,
     onNavigateToTakeQuiz: (String) -> Unit,
     onNavigateToCourse: (String, Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var quizzes by remember { mutableStateOf<List<QuizSummary>>(emptyList()) }
+    var quizToDelete by remember { mutableStateOf<QuizSummary?>(null) }
     val coroutineScope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val currentUser = sessionState.user
 
     fun loadQuizzes() {
         coroutineScope.launch {
@@ -201,12 +223,42 @@ fun MainScreen(
         }
     }
 
+    fun canModifyQuiz(quiz: QuizSummary): Boolean =
+        currentUser.role == UserRole.ADMIN || (quiz.createdById != null && quiz.createdById == currentUser.id)
+
+    quizToDelete?.let { quiz ->
+        AlertDialog(
+            onDismissRequest = { quizToDelete = null },
+            title = { Text("Usunąć quiz?") },
+            text = { Text("Quiz \"${quiz.title}\" zostanie trwale usunięty razem z wynikami wszystkich podejść. Tej operacji nie można cofnąć.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        quizToDelete = null
+                        coroutineScope.launch {
+                            QuizApiService.default.deleteQuiz(quiz.id)
+                                .onSuccess {
+                                    Toast.makeText(context, "Usunięto quiz '${quiz.title}'.", Toast.LENGTH_SHORT).show()
+                                    loadQuizzes()
+                                }
+                                .onFailure { error ->
+                                    Toast.makeText(context, "Nie udało się usunąć quizu: ${error.localizedMessage}", Toast.LENGTH_LONG).show()
+                                }
+                        }
+                    }
+                ) { Text("Usuń", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { quizToDelete = null }) { Text("Anuluj") } }
+        )
+    }
+
     LaunchedEffect(refreshKey) {
         loadQuizzes()
     }
 
     LaunchedEffect(selectedTab, refreshKey) {
-        if (selectedTab == TAB_PROGRESS) progressViewModel.load()
+        if (selectedTab == TAB_PROGRESS || selectedTab == TAB_PROFILE) progressViewModel.load()
+        if (selectedTab == TAB_PROFILE) profileViewModel.refresh(sessionState.user, onUserUpdated)
     }
 
     Scaffold(
@@ -223,13 +275,19 @@ fun MainScreen(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
                     icon = { Icon(Icons.Default.Book, contentDescription = null) },
-                    label = { Text("Kursy Offline") }
+                    label = { Text("Kursy") }
                 )
                 NavigationBarItem(
                     selected = selectedTab == TAB_PROGRESS,
                     onClick = { selectedTab = TAB_PROGRESS },
                     icon = { Icon(Icons.Default.Insights, contentDescription = null) },
                     label = { Text("Wyniki") }
+                )
+                NavigationBarItem(
+                    selected = selectedTab == TAB_PROFILE,
+                    onClick = { selectedTab = TAB_PROFILE },
+                    icon = { Icon(Icons.Default.AccountCircle, contentDescription = null) },
+                    label = { Text("Profil") }
                 )
             }
         }
@@ -329,7 +387,10 @@ fun MainScreen(
                     items(quizzes, key = { it.id }) { quizSummary ->
                         QuizCardItem(
                             quiz = quizSummary,
-                            onSolveClick = { onNavigateToTakeQuiz(quizSummary.id) }
+                            onSolveClick = { onNavigateToTakeQuiz(quizSummary.id) },
+                            canModify = canModifyQuiz(quizSummary),
+                            onEditClick = { onNavigateToEditQuiz(quizSummary.id) },
+                            onDeleteClick = { quizToDelete = quizSummary }
                         )
                     }
                 }
@@ -345,11 +406,25 @@ fun MainScreen(
                     onCreateCourse = onNavigateToCreateCourse
                 )
             }
-        } else {
+        } else if (selectedTab == TAB_PROGRESS) {
             Box(modifier = Modifier.padding(innerPadding)) {
                 ProgressScreen(
                     viewModel = progressViewModel,
                     onReLogin = onLogout
+                )
+            }
+        } else {
+            val progressState by progressViewModel.uiState.collectAsState()
+            Box(modifier = Modifier.padding(innerPadding)) {
+                ProfileScreen(
+                    sessionUser = sessionState.user,
+                    viewModel = profileViewModel,
+                    progressStats = progressState.stats,
+                    onRefresh = {
+                        progressViewModel.load()
+                        profileViewModel.refresh(sessionState.user, onUserUpdated)
+                    },
+                    onLogout = onLogout
                 )
             }
         }
@@ -357,12 +432,16 @@ fun MainScreen(
 }
 
 private const val TAB_PROGRESS = 2
+private const val TAB_PROFILE = 3
 
 @Composable
 fun QuizCardItem(
     quiz: QuizSummary,
     onSolveClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    canModify: Boolean = false,
+    onEditClick: () -> Unit = {},
+    onDeleteClick: () -> Unit = {}
 ) {
     OutlinedCard(
         modifier = modifier.fillMaxWidth(),
@@ -385,6 +464,19 @@ fun QuizCardItem(
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f)
                 )
+
+                if (canModify) {
+                    IconButton(onClick = onEditClick) {
+                        Icon(Icons.Default.Edit, contentDescription = "Edytuj quiz ${quiz.title}")
+                    }
+                    IconButton(onClick = onDeleteClick) {
+                        Icon(
+                            Icons.Default.Delete,
+                            contentDescription = "Usuń quiz ${quiz.title}",
+                            tint = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
 
                 if (quiz.timeLimitMinutes != null) {
                     AssistChip(

@@ -3,6 +3,7 @@ package com.example.e_learning_platform.quiz.api
 import com.example.e_learning_platform.quiz.model.CreateOptionRequest
 import com.example.e_learning_platform.quiz.model.CreateQuestionRequest
 import com.example.e_learning_platform.quiz.model.CreateQuizRequest
+import com.example.e_learning_platform.quiz.model.QuizForEditing
 import com.example.e_learning_platform.quiz.model.Question
 import com.example.e_learning_platform.quiz.model.QuestionResult
 import com.example.e_learning_platform.quiz.model.QuestionType
@@ -185,6 +186,43 @@ class MockQuizApiService : QuizApiService {
         )
 
         Result.success(result)
+    }
+
+    override suspend fun getQuizForEditing(id: String): Result<QuizForEditing> = mutex.withLock {
+        val stored = storedQuizzes[id]
+            ?: return@withLock Result.failure(NoSuchElementException("Quiz with id '$id' not found"))
+        val request = stored.createRequest
+        Result.success(
+            QuizForEditing(
+                id = stored.id,
+                title = request.title,
+                description = request.description,
+                timeLimitMinutes = request.timeLimitMinutes,
+                passingPercentage = request.passingPercentage,
+                questions = request.questions
+            )
+        )
+    }
+
+    override suspend fun updateQuiz(id: String, request: CreateQuizRequest): Result<Quiz> = mutex.withLock {
+        if (!storedQuizzes.containsKey(id)) {
+            return@withLock Result.failure(NoSuchElementException("Quiz with id '$id' not found"))
+        }
+        when (val validation = QuizValidator.validateCreateQuiz(request)) {
+            is QuizValidationResult.Invalid -> return@withLock Result.failure(IllegalArgumentException(validation.errorMessage))
+            is QuizValidationResult.Valid -> {}
+        }
+        val updated = StoredQuiz(id = id, createRequest = request)
+        storedQuizzes[id] = updated
+        Result.success(toPublicQuiz(updated))
+    }
+
+    override suspend fun deleteQuiz(id: String): Result<Unit> = mutex.withLock {
+        if (storedQuizzes.remove(id) == null) {
+            return@withLock Result.failure(NoSuchElementException("Quiz with id '$id' not found"))
+        }
+        submissionHistory.removeAll { it.quizId == id }
+        Result.success(Unit)
     }
 
     override suspend fun getMySubmissions(): Result<List<SubmissionHistoryItem>> = mutex.withLock {
